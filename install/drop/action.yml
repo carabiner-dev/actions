@@ -65,10 +65,33 @@ runs:
           ext=".exe"
         fi
 
+        # Installing drop is the first step of every installer, so a job
+        # that installs several tools gets here once for each. When this
+        # action already installed this version, and the binary is still the
+        # one it verified then, there is nothing to download or verify
+        # again. The record of that is the digest it wrote after verifying:
+        # a version alone would be the binary's own word.
+        binary="${dir}/bin/drop${ext}"
+        record="${dir}/.drop-verified"
+        installed="false"
+        if [ -f "$binary" ] && [ -f "$record" ]; then
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum < "$binary" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 < "$binary" | awk '{print $1}')"
+          fi
+          if [ "$(cat "$record")" = "${INPUTS_VERSION} ${actual}" ]; then
+            installed="true"
+            echo "drop ${INPUTS_VERSION} is already installed and is the binary that was verified (sha256:${actual})"
+          fi
+        fi
+
         release="https://github.com/carabiner-dev/drop/releases/download/${INPUTS_VERSION}"
         {
           echo "dir=${dir}"
-          echo "binary=${dir}/bin/drop${ext}"
+          echo "record=${record}"
+          echo "installed=${installed}"
+          echo "binary=${binary}"
           echo "url=${release}/drop-${INPUTS_VERSION}-${os}-${arch}${ext}"
           # drop publishes its SLSA provenance as a single sigstore bundle
           # named after the release.
@@ -81,6 +104,8 @@ runs:
     # The provenance has to say the binary was built from carabiner-dev/drop
     # and be signed by that repository's release workflow, at any tag.
     - name: Download and verify drop ${{ inputs.version }}
+      id: verify
+      if: steps.inputs.outputs.installed != 'true'
       uses: policylabs/actions/download-and-verify@f814dce181a924e9863b597530eac131cd931469
       with:
         url: ${{ steps.inputs.outputs.url }}
@@ -91,6 +116,15 @@ runs:
         context: buildPoint:git+ssh://github.com/carabiner-dev/drop
         signers: |
           sigstore(regexp)::https://token\.actions\.githubusercontent\.com::https://github\.com/carabiner-dev/drop/\.github/workflows/release\.yaml@refs/tags/[^/]+
+
+    - name: Record what was verified
+      if: steps.inputs.outputs.installed != 'true'
+      shell: bash
+      run: printf '%s %s\n' "$INPUTS_VERSION" "$VERIFIED_SHA256" > "$RECORD"
+      env:
+        INPUTS_VERSION: ${{ inputs.version }}
+        VERIFIED_SHA256: ${{ steps.verify.outputs.sha256 }}
+        RECORD: ${{ steps.inputs.outputs.record }}
 
     - if: ${{ runner.os == 'Linux' || runner.os == 'macOS' }}
       name: Add the install directory to the PATH
