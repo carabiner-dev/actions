@@ -1,6 +1,11 @@
 # SPDX-FileCopyrightText: Copyright 2026 Carabiner Systems, Inc
 # SPDX-License-Identifier: Apache-2.0
-
+---
+# drop is what installs the other tools: it verifies what it installs and
+# keeps track of it. This action is how drop itself gets there, and it is the
+# only installer that does not go through drop: its binary is downloaded and
+# verified against its SLSA provenance with the general download-and-verify
+# action, whose verifier is a pinned, checksummed AMPEL.
 name: setup drop
 author: carabiner-dev
 description: 'Installs drop, the Carabiner secure-first installer for GitHub releases, into the runner environment'
@@ -19,11 +24,91 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - uses: policylabs/actions/install/download-and-verify@f9db671993861e6e060b2801dce24d2a396b982a
+    - name: Check inputs
+      id: inputs
+      shell: bash
+      run: |
+        case "$INPUTS_INSTALL_DIR" in
+          ''|*[!A-Za-z0-9._/\$~-]*)
+            echo "::error::install-dir must be non-empty and contain only [A-Za-z0-9._/\$~-]; got: $INPUTS_INSTALL_DIR"
+            exit 1
+            ;;
+        esac
+        # The version ends up in the URL of the release
+        case "$INPUTS_VERSION" in
+          ''|*[!A-Za-z0-9._+-]*)
+            echo "::error::version must be a release tag; got: $INPUTS_VERSION"
+            exit 1
+            ;;
+        esac
+        # The value arrives through env, so the shell never expands a $HOME
+        # or ~ prefix. Resolve the path here and use it downstream.
+        case "$INPUTS_INSTALL_DIR" in
+          '$HOME'|'$HOME'/*) dir="${HOME}${INPUTS_INSTALL_DIR#\$HOME}" ;;
+          '~'|'~'/*)         dir="${HOME}${INPUTS_INSTALL_DIR#\~}" ;;
+          *)                 dir="$INPUTS_INSTALL_DIR" ;;
+        esac
+
+        case "$RUNNER_OS" in
+          Linux)   os="linux" ;;
+          macOS)   os="darwin" ;;
+          Windows) os="windows" ;;
+          *) echo "::error::Unsupported OS: $RUNNER_OS"; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64)   arch="amd64" ;;
+          ARM64) arch="arm64" ;;
+          *) echo "::error::Unsupported architecture: $RUNNER_ARCH"; exit 1 ;;
+        esac
+        ext=""
+        if [ "$os" = "windows" ]; then
+          ext=".exe"
+        fi
+
+        release="https://github.com/carabiner-dev/drop/releases/download/${INPUTS_VERSION}"
+        {
+          echo "dir=${dir}"
+          echo "binary=${dir}/bin/drop${ext}"
+          echo "url=${release}/drop-${INPUTS_VERSION}-${os}-${arch}${ext}"
+          # drop publishes its SLSA provenance as a single sigstore bundle
+          # named after the release.
+          echo "provenance=${release}/drop-${INPUTS_VERSION}.provenance.json"
+        } >> "$GITHUB_OUTPUT"
+      env:
+        INPUTS_INSTALL_DIR: ${{ inputs.install-dir }}
+        INPUTS_VERSION: ${{ inputs.version }}
+
+    # The provenance has to say the binary was built from carabiner-dev/drop
+    # and be signed by that repository's release workflow, at any tag.
+    - name: Download and verify drop ${{ inputs.version }}
+      uses: policylabs/actions/download-and-verify@f814dce181a924e9863b597530eac131cd931469
       with:
-        tool: drop
-        version: ${{ inputs.version }}
-        install-dir: ${{ inputs.install-dir }}
-        # drop publishes its SLSA provenance as a single sigstore bundle
-        # named after the release, not as an attestations.jsonl file.
-        attestation-file: drop-${{ inputs.version }}.provenance.json
+        url: ${{ steps.inputs.outputs.url }}
+        path: ${{ steps.inputs.outputs.binary }}
+        executable: 'true'
+        collector: ${{ steps.inputs.outputs.provenance }}
+        policy: git+https://github.com/carabiner-dev/policies@eed2d09ac2a7f8f5238a24b30492e378d8d77ad3#slsa/slsa-build-point.json
+        context: buildPoint:git+ssh://github.com/carabiner-dev/drop
+        signers: |
+          sigstore(regexp)::https://token\.actions\.githubusercontent\.com::https://github\.com/carabiner-dev/drop/\.github/workflows/release\.yaml@refs/tags/[^/]+
+
+    - if: ${{ runner.os == 'Linux' || runner.os == 'macOS' }}
+      name: Add the install directory to the PATH
+      run: echo "${INSTALL_DIR}/bin" >> $GITHUB_PATH # zizmor: ignore[github-env] install-dir validated upstream
+      shell: bash
+      env:
+        INSTALL_DIR: ${{ steps.inputs.outputs.dir }}
+    - if: ${{ runner.os == 'Windows' }}
+      name: Add the install directory to the PATH
+      # Resolve $HOME/~ with pwsh's own $HOME so PATH gets a Windows-style path.
+      run: | # zizmor: ignore[github-env] install-dir validated upstream
+        $dir = $env:INPUTS_INSTALL_DIR
+        if ($dir -eq '$HOME' -or $dir.StartsWith('$HOME/')) { $dir = $HOME + $dir.Substring(5) }
+        elseif ($dir -eq '~' -or $dir.StartsWith('~/')) { $dir = $HOME + $dir.Substring(1) }
+        echo "$dir/bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      shell: pwsh
+      env:
+        INPUTS_INSTALL_DIR: ${{ inputs.install-dir }}
+
+    - shell: bash
+      run: drop version
