@@ -19,8 +19,14 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - uses: policylabs/actions/install/download-and-verify@f9db671993861e6e060b2801dce24d2a396b982a
+    # drop verifies the release against the policy published for it and
+    # keeps track of what it installed: installing the same version again
+    # in the job verifies it from what was kept and downloads nothing.
+    - uses: $/drop/install
       with:
-        tool: bnd
+        app: carabiner-dev/bnd
         version: ${{ inputs.version }}
         install-dir: ${{ inputs.install-dir }}
+
+    - shell: bash
+      run: bnd version
