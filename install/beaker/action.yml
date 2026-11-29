@@ -24,8 +24,14 @@ runs:
       run: |
         echo "::error::beaker does not have a Windows binary"
         exit 1
-    - uses: policylabs/actions/install/download-and-verify@f9db671993861e6e060b2801dce24d2a396b982a
+    # drop verifies the release against the policy published for it and
+    # keeps track of what it installed: installing the same version again
+    # in the job verifies it from what was kept and downloads nothing.
+    - uses: $/drop/install
       with:
-        tool: beaker
+        app: carabiner-dev/beaker
         version: ${{ inputs.version }}
         install-dir: ${{ inputs.install-dir }}
+
+    - shell: bash
+      run: beaker version
