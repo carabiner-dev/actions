@@ -20,7 +20,7 @@ inputs:
   version:
     description: 'drop version to install'
     required: false
-    default: 'v0.2.0'
+    default: 'v0.2.2'
 runs:
   using: "composite"
   steps:
@@ -100,7 +100,6 @@ runs:
       env:
         INPUTS_INSTALL_DIR: ${{ inputs.install-dir }}
         INPUTS_VERSION: ${{ inputs.version }}
-
     # The provenance has to say the binary was built from carabiner-dev/drop
     # and be signed by that repository's release workflow, at any tag.
     - name: Download and verify drop ${{ inputs.version }}
@@ -116,7 +115,6 @@ runs:
         context: buildPoint:git+ssh://github.com/carabiner-dev/drop
         signers: |
           sigstore(regexp)::https://token\.actions\.githubusercontent\.com::https://github\.com/carabiner-dev/drop/\.github/workflows/release\.yaml@refs/tags/[^/]+
-
     - name: Record what was verified
       if: steps.inputs.outputs.installed != 'true'
       shell: bash
@@ -125,7 +123,6 @@ runs:
         INPUTS_VERSION: ${{ inputs.version }}
         VERIFIED_SHA256: ${{ steps.verify.outputs.sha256 }}
         RECORD: ${{ steps.inputs.outputs.record }}
-
     - if: ${{ runner.os == 'Linux' || runner.os == 'macOS' }}
       name: Add the install directory to the PATH
       run: echo "${INSTALL_DIR}/bin" >> $GITHUB_PATH # zizmor: ignore[github-env] install-dir validated upstream
@@ -143,6 +140,5 @@ runs:
       shell: pwsh
       env:
         INPUTS_INSTALL_DIR: ${{ inputs.install-dir }}
-
     - shell: bash
       run: drop version
