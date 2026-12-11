@@ -15,7 +15,7 @@ inputs:
   version:
     description: 'policyctl version to install'
     required: false
-    default: 'v0.1.3'
+    default: 'v0.1.4'
 runs:
   using: "composite"
   steps:
@@ -27,6 +27,5 @@ runs:
         app: carabiner-dev/policyctl
         version: ${{ inputs.version }}
         install-dir: ${{ inputs.install-dir }}
-
     - shell: bash
       run: policyctl version
