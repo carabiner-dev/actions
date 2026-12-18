@@ -184,6 +184,7 @@ ecosystem or specific codebase IDs.
 | `ignore` | No | `""` | Newline-separated list of path patterns to ignore |
 | `files` | No | `false` | Include file information in generated SBOMs |
 | `format` | No | `spdx3` | SBOM format: `spdx` (2.3), `spdx3` (3.0.1) or `cyclonedx` |
+| `unified` | No | `false` | Generate one SBOM of the whole repository instead of one for each codebase |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`) |
 | `networking` | No | `""` | Network access level for unpack: `essential`, `full` or `disabled` |
