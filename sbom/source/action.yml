@@ -3,7 +3,7 @@
 
 name: unpack sbom source
 author: carabiner-dev
-description: 'Generates SBOMs for source codebases discovered by unpack'
+description: 'Generates the SBOM of a repository from the source codebases discovered by unpack'
 branding:
   icon: 'file-text'
   color: 'blue'
@@ -11,9 +11,9 @@ branding:
 inputs:
   codebases:
     description: >
-      Newline-separated list of codebase IDs to generate SBOMs for
-      (e.g. "golang:." or "npm:frontend"). When empty, SBOMs are
-      generated for every codebase discovered by `unpack ls`.
+      Newline-separated list of codebase IDs to include
+      (e.g. "golang:." or "npm:frontend"). When empty, every codebase
+      discovered by `unpack ls` is included.
     required: false
     default: ''
   ecosystems:
@@ -40,11 +40,12 @@ inputs:
   unified:
     description: >
       Generate one SBOM of the whole repository, with all of its codebases
-      (or those selected with `codebases` or `ecosystems`), instead of one
-      for each codebase. Attested, its subject is the repository at the
-      commit. Needs an unpack release with `--unified`: an older one fails.
+      (or those selected with `codebases` or `ecosystems`). Attested, its
+      subject is the repository at the commit. Set to false to generate
+      one SBOM for each codebase instead. Needs an unpack release with
+      `--unified`: an older one fails.
     required: false
-    default: 'false'
+    default: 'true'
   attest:
     description: 'Wrap the generated SBOMs in in-toto attestations'
     required: false

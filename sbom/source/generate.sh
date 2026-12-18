@@ -2,8 +2,9 @@
 # SPDX-FileCopyrightText: Copyright 2026 Carabiner Systems, Inc
 # SPDX-License-Identifier: Apache-2.0
 #
-# generate.sh — generates SBOMs for codebases using `unpack extract --multi`,
-# or one SBOM of the whole repository using `unpack extract --unified`.
+# generate.sh — generates one SBOM of the whole repository using
+# `unpack extract --unified`, or one for each codebase using
+# `unpack extract --multi`.
 
 set -euo pipefail
 
@@ -15,7 +16,7 @@ FILES_FLAG="${INPUT_FILES:-false}"
 ATTEST_FLAG="${INPUT_ATTEST:-false}"
 SIGN_FLAG="${INPUT_SIGN:-false}"
 NETWORKING="${INPUT_NETWORKING:-}"
-UNIFIED_FLAG="${INPUT_UNIFIED:-false}"
+UNIFIED_FLAG="${INPUT_UNIFIED:-true}"
 
 case "${UNIFIED_FLAG}" in
   true|false) ;;
@@ -62,12 +63,12 @@ mkdir -p "${OUTPUT_PATH}"
 # ---------------------------------------------------------------------------
 # Build common flags
 # ---------------------------------------------------------------------------
-# One SBOM for each codebase, or one of the repository with all of them.
-# The unified one is asked of the unpack that is installed: a release that
-# has no --unified yet fails here.
-MODE="--multi"
-if [[ "${UNIFIED_FLAG}" == "true" ]]; then
-  MODE="--unified"
+# One SBOM of the repository with all of its codebases, or one for each
+# codebase. The unified one is asked of the unpack that is installed: a
+# release that has no --unified yet fails here.
+MODE="--unified"
+if [[ "${UNIFIED_FLAG}" == "false" ]]; then
+  MODE="--multi"
 fi
 EXTRACT_ARGS=("${MODE}" -f "${EXTRACT_FMT}" -o "${OUTPUT_PATH}" --output-prefix "${PREFIX}")
 
@@ -131,8 +132,8 @@ elif [[ -n "${INPUT_ECOSYSTEMS:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Extract. The unified SBOM is one document, so the codebases selected go
-# into one run; otherwise each one selected is extracted on its own.
+# Extract, in one run of unpack: it takes every codebase selected, for the
+# one SBOM of the repository as for one SBOM each.
 # ---------------------------------------------------------------------------
 if [[ "${SELECT}" == "false" ]]; then
   # Extract all codebases at once.
@@ -142,20 +143,14 @@ if [[ "${SELECT}" == "false" ]]; then
 elif [[ ${#CODEBASES[@]} -eq 0 ]]; then
   # A selection that matches nothing extracts nothing: it is not all of them.
   :
-elif [[ "${UNIFIED_FLAG}" == "true" ]]; then
+else
   SELECTED=()
   for cb in "${CODEBASES[@]}"; do
     SELECTED+=(-c "${cb}")
   done
-  echo "::group::Extracting ${CODEBASES[*]} into one SBOM"
+  echo "::group::Extracting ${CODEBASES[*]}"
   unpack extract "${EXTRACT_ARGS[@]}" "${SELECTED[@]}"
   echo "::endgroup::"
-else
-  for cb in "${CODEBASES[@]}"; do
-    echo "::group::Extracting codebase ${cb}"
-    unpack extract "${EXTRACT_ARGS[@]}" -c "${cb}"
-    echo "::endgroup::"
-  done
 fi
 
 # ---------------------------------------------------------------------------
