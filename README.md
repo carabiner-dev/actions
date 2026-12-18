@@ -195,6 +195,40 @@ Signing requires the job to grant `id-token: write`.
 See the [sbom/source README](sbom/source/README.md) for full documentation,
 filename conventions, and more examples.
 
+### unpack/codebases
+
+The `unpack/codebases` action lists the codebases
+[unpack](https://github.com/carabiner-dev/unpack) finds in the repository: the
+directories holding code of a language it knows, each with the id other
+actions take to name it. It takes no inputs and runs `unpack ls --format=json`
+in the workspace.
+
+#### Usage
+
+```yaml
+- id: codebases
+  uses: carabiner-dev/actions/unpack/codebases@<sha> # <version>
+
+- run: jq -r '.codebases[].id' <<< "$CODEBASES"
+  env:
+    CODEBASES: ${{ steps.codebases.outputs.codebases }}
+```
+
+The output is JSON, so an expression can read it too, for instance to run a
+job for each codebase:
+
+```yaml
+strategy:
+  matrix:
+    codebase: ${{ fromJSON(needs.list.outputs.codebases).codebases }}
+```
+
+#### Outputs
+
+| Output | Description |
+| --- | --- |
+| `codebases` | The codebases found, as `unpack ls --format=json` writes them: `{"codebases": [{"id": "golang:services/api", "language": "golang", "path": "services/api"}]}`. The list is empty when there are none |
+
 ### sbom/image
 
 The `sbom/image` action generates SBOMs of container images with

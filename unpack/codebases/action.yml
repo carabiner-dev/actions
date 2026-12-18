@@ -1,0 +1,47 @@
+# SPDX-FileCopyrightText: Copyright 2026 Carabiner Systems, Inc
+# SPDX-License-Identifier: Apache-2.0
+
+name: unpack codebases
+author: carabiner-dev
+description: 'Lists the codebases unpack finds in the repository, as JSON'
+branding:
+  icon: 'list'
+  color: 'blue'
+
+outputs:
+  codebases:
+    description: >
+      The codebases found, as `unpack ls --format=json` writes them: an
+      object whose `codebases` list has the `id`, `language` and `path` of
+      each one. The list is empty when there are none.
+    value: ${{ steps.list.outputs.codebases }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install unpack
+      uses: $/install/unpack
+
+    - name: List codebases
+      id: list
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        json="$(unpack ls --format=json)"
+
+        # With no codebases unpack says so in words and writes no JSON
+        if [ -z "${json}" ]; then
+          json='{"codebases": []}'
+        fi
+
+        # The JSON has several lines: the output is written between two
+        # marks, and the mark is random so that nothing in the JSON ends it.
+        mark="CODEBASES_$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')"
+        {
+          echo "codebases<<${mark}"
+          echo "${json}"
+          echo "${mark}"
+        } >> "${GITHUB_OUTPUT}"
+
+        echo "${json}"
