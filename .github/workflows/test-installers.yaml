@@ -192,6 +192,46 @@ jobs:
           policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
           attest: "false"
 
+  # A Go module in a directory and nothing else: the action lists that one
+  # codebase, as JSON a later step can read.
+  test-unpack-codebases:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Write a codebase
+        shell: bash
+        run: |
+          mkdir -p services/api
+          printf 'module example.com/api\n\ngo 1.24\n' > services/api/go.mod
+
+      - name: List the codebases
+        id: codebases
+        uses: ./unpack/codebases
+
+      - name: Check the codebases listed
+        shell: bash
+        run: |
+          set -euo pipefail
+          ids="$(jq -r '.codebases[].id' <<< "${CODEBASES}")"
+          echo "${ids}"
+          if ! grep -qx 'golang:services/api' <<< "${ids}"; then
+            echo "::error::golang:services/api is not among the codebases listed"
+            exit 1
+          fi
+          # The same JSON, read by the workflow
+          if [ "${LANGUAGE}" = "" ]; then
+            echo "::error::the output does not read as JSON in an expression"
+            exit 1
+          fi
+        env:
+          CODEBASES: ${{ steps.codebases.outputs.codebases }}
+          LANGUAGE: ${{ fromJSON(steps.codebases.outputs.codebases).codebases[0].language }}
+
   test-snappy-snap:
     runs-on: ubuntu-latest
     permissions:
