@@ -29,6 +29,7 @@ That's it. With no inputs, the action will:
 | `ignore` | No | `""` | Newline-separated list of path patterns to pass to `unpack ls --ignore` when discovering codebases. |
 | `files` | No | `false` | Include file information in the generated SBOMs. |
 | `format` | No | `spdx3` | SBOM format: `spdx` (SPDX 2.3), `spdx3` (SPDX 3.0.1) or `cyclonedx` (also accepts `cdx`). |
+| `unified` | No | `false` | Generate one SBOM of the whole repository, with all of its codebases (or those selected with `codebases` or `ecosystems`), instead of one for each codebase. Needs an unpack release with `--unified`: an older one fails. |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations. |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`). Requires the job to grant `id-token: write`. |
 | `networking` | No | `""` | Network access level unpack may use while resolving dependencies: `essential`, `full` or `disabled`. When empty, unpack's own default (`essential`) applies. |
@@ -67,6 +68,7 @@ Where colons and slashes in the codebase ID are replaced with dashes.
 | `golang:source/golang/testdata/with-replace` | `carabiner-dev-unpack-golang-source-golang-testdata-with-replace.spdx.json` |
 | `golang:.` (multiple top-level) | `carabiner-dev-unpack-golang.spdx.json` |
 | `golang:.` (only top-level codebase) | `carabiner-dev-unpack.spdx.json` |
+| All of them, with `unified: 'true'` | `carabiner-dev-unpack.spdx.json` |
 
 The extension follows the format: `.spdx.json`, `.spdx3.json` or `.cdx.json`,
 whether the file holds a bare SBOM, an in-toto statement (`attest: 'true'`) or
@@ -75,6 +77,26 @@ unpack names these files itself, and releases that predate the SPDX 3 case in
 `codebaseOutputFilename` write a bare `.json` for `spdx3`; the action picks up
 whichever of the two it finds, so read the `files` output rather than
 reconstructing the names.
+
+## One SBOM of the repository
+
+By default each codebase gets an SBOM of its own. With `unified: 'true'` the
+action writes a single one of the whole repository, rooted at the repository
+and holding every codebase in it:
+
+```yaml
+- uses: carabiner-dev/actions/sbom/source@<sha> # <version>
+  with:
+    unified: 'true'
+    sign: 'true'
+```
+
+Attested, the two differ in what they are about. The attestation of a codebase
+names the codebase: its package URL at its version, with the commit as its
+digest. The attestation of the unified SBOM names the repository at the
+commit, `pkg:github/org/repo@<commit>` on GitHub, which is what to look for
+when asking about a commit and not about one of its packages. Both say where
+to get the code, as the VCS locator of the revision.
 
 ## Examples
 

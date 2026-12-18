@@ -37,6 +37,14 @@ inputs:
     description: 'SBOM format to generate: spdx (2.3), spdx3 (3.0.1) or cyclonedx (cdx)'
     required: false
     default: 'spdx3'
+  unified:
+    description: >
+      Generate one SBOM of the whole repository, with all of its codebases
+      (or those selected with `codebases` or `ecosystems`), instead of one
+      for each codebase. Attested, its subject is the repository at the
+      commit. Needs an unpack release with `--unified`: an older one fails.
+    required: false
+    default: 'false'
   attest:
     description: 'Wrap the generated SBOMs in in-toto attestations'
     required: false
@@ -88,6 +96,7 @@ runs:
         INPUT_IGNORE: ${{ inputs.ignore }}
         INPUT_FILES: ${{ inputs.files }}
         INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_UNIFIED: ${{ inputs.unified }}
         INPUT_ATTEST: ${{ inputs.attest }}
         INPUT_SIGN: ${{ inputs.sign }}
         INPUT_NETWORKING: ${{ inputs.networking }}

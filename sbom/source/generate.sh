@@ -2,7 +2,8 @@
 # SPDX-FileCopyrightText: Copyright 2026 Carabiner Systems, Inc
 # SPDX-License-Identifier: Apache-2.0
 #
-# generate.sh — generates SBOMs for codebases using `unpack extract --multi`.
+# generate.sh — generates SBOMs for codebases using `unpack extract --multi`,
+# or one SBOM of the whole repository using `unpack extract --unified`.
 
 set -euo pipefail
 
@@ -14,6 +15,15 @@ FILES_FLAG="${INPUT_FILES:-false}"
 ATTEST_FLAG="${INPUT_ATTEST:-false}"
 SIGN_FLAG="${INPUT_SIGN:-false}"
 NETWORKING="${INPUT_NETWORKING:-}"
+UNIFIED_FLAG="${INPUT_UNIFIED:-false}"
+
+case "${UNIFIED_FLAG}" in
+  true|false) ;;
+  *)
+    echo "::error::unified must be 'true' or 'false'; got: ${UNIFIED_FLAG}"
+    exit 1
+    ;;
+esac
 
 # Signing uses the job's workload identity, which is only available when the
 # workflow grants id-token: write. Fail early with a useful message.
@@ -52,7 +62,14 @@ mkdir -p "${OUTPUT_PATH}"
 # ---------------------------------------------------------------------------
 # Build common flags
 # ---------------------------------------------------------------------------
-EXTRACT_ARGS=(--multi -f "${EXTRACT_FMT}" -o "${OUTPUT_PATH}" --output-prefix "${PREFIX}")
+# One SBOM for each codebase, or one of the repository with all of them.
+# The unified one is asked of the unpack that is installed: a release that
+# has no --unified yet fails here.
+MODE="--multi"
+if [[ "${UNIFIED_FLAG}" == "true" ]]; then
+  MODE="--unified"
+fi
+EXTRACT_ARGS=("${MODE}" -f "${EXTRACT_FMT}" -o "${OUTPUT_PATH}" --output-prefix "${PREFIX}")
 
 if [[ "${FILES_FLAG}" == "true" ]]; then
   EXTRACT_ARGS+=(--files)
@@ -83,40 +100,62 @@ if [[ -n "${INPUT_IGNORE:-}" ]]; then
 fi
 
 # ---------------------------------------------------------------------------
-# If codebases are specified, extract each one individually.
-# Otherwise extract all (optionally filtered by ecosystem).
+# Which codebases to extract: the ones named, the ones of the ecosystems
+# named, or all of them when neither is given.
 # ---------------------------------------------------------------------------
+SELECT=false
+CODEBASES=()
 if [[ -n "${INPUT_CODEBASES:-}" ]]; then
-  # User specified explicit codebase IDs — extract each one.
+  # User specified explicit codebase IDs.
+  SELECT=true
   while IFS= read -r cb; do
     cb="$(echo "${cb}" | xargs)"
     [[ -z "${cb}" ]] && continue
-    echo "::group::Extracting codebase ${cb}"
-    unpack extract "${EXTRACT_ARGS[@]}" -c "${cb}"
-    echo "::endgroup::"
+    CODEBASES+=("${cb}")
   done <<< "${INPUT_CODEBASES}"
 elif [[ -n "${INPUT_ECOSYSTEMS:-}" ]]; then
   # Filter by ecosystems: discover codebases, keep only matching ones.
+  SELECT=true
   LS_JSON="$(unpack ls --format json)"
   while IFS= read -r id; do
     lang="${id%%:*}"
-    match=false
     while IFS= read -r eco; do
       eco="$(echo "${eco}" | xargs)"
       [[ -z "${eco}" ]] && continue
-      [[ "${lang}" == "${eco}" ]] && match=true && break
+      if [[ "${lang}" == "${eco}" ]]; then
+        CODEBASES+=("${id}")
+        break
+      fi
     done <<< "${INPUT_ECOSYSTEMS}"
-    if [[ "${match}" == "true" ]]; then
-      echo "::group::Extracting codebase ${id}"
-      unpack extract "${EXTRACT_ARGS[@]}" -c "${id}"
-      echo "::endgroup::"
-    fi
   done < <(echo "${LS_JSON}" | jq -r '.codebases[].id')
-else
+fi
+
+# ---------------------------------------------------------------------------
+# Extract. The unified SBOM is one document, so the codebases selected go
+# into one run; otherwise each one selected is extracted on its own.
+# ---------------------------------------------------------------------------
+if [[ "${SELECT}" == "false" ]]; then
   # Extract all codebases at once.
   echo "::group::Extracting all codebases"
   unpack extract "${EXTRACT_ARGS[@]}"
   echo "::endgroup::"
+elif [[ ${#CODEBASES[@]} -eq 0 ]]; then
+  # A selection that matches nothing extracts nothing: it is not all of them.
+  :
+elif [[ "${UNIFIED_FLAG}" == "true" ]]; then
+  SELECTED=()
+  for cb in "${CODEBASES[@]}"; do
+    SELECTED+=(-c "${cb}")
+  done
+  echo "::group::Extracting ${CODEBASES[*]} into one SBOM"
+  unpack extract "${EXTRACT_ARGS[@]}" "${SELECTED[@]}"
+  echo "::endgroup::"
+else
+  for cb in "${CODEBASES[@]}"; do
+    echo "::group::Extracting codebase ${cb}"
+    unpack extract "${EXTRACT_ARGS[@]}" -c "${cb}"
+    echo "::endgroup::"
+  done
 fi
 
 # ---------------------------------------------------------------------------
@@ -142,6 +181,10 @@ fi
 #
 # When there is only ONE top-level codebase, the convention drops the ecosystem
 # entirely: "org-repo.spdx.json" instead of "org-repo-golang.spdx.json".
+#
+# The unified SBOM is written as "prefix-unified.spdx.json", which reads here
+# as a single top-level file: it becomes "org-repo.spdx.json" too, the SBOM
+# of the repository.
 # ---------------------------------------------------------------------------
 TOP_FILES=()
 for f in "${OUTPUT_PATH}/${PREFIX}"*".${EXT}"; do
