@@ -186,6 +186,7 @@ codebase IDs, and can write one SBOM for each codebase instead.
 | `files` | No | `false` | Include file information in generated SBOMs |
 | `format` | No | `spdx3` | SBOM format: `spdx` (2.3), `spdx3` (3.0.1) or `cyclonedx` |
 | `unified` | No | `true` | Generate one SBOM of the whole repository. Set to `false` for one SBOM for each codebase |
+| `ext-ref` | No | `""` | Newline-separated list of external references to add, each as `TYPE:url` |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`) |
 | `networking` | No | `""` | Network access level for unpack: `essential`, `full` or `disabled` |
