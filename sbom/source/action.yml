@@ -46,6 +46,15 @@ inputs:
       `--unified`: an older one fails.
     required: false
     default: 'true'
+  ext-ref:
+    description: >
+      Newline-separated list of external references to add to what the SBOM
+      describes, each as TYPE:url (e.g. "vcs:https://github.com/org/repo"
+      or "website:https://example.com"). CycloneDX keeps every type; SPDX
+      2.3 keeps package manager and security types and writes the rest as
+      OTHER.
+    required: false
+    default: ''
   attest:
     description: 'Wrap the generated SBOMs in in-toto attestations'
     required: false
@@ -95,6 +104,7 @@ runs:
         INPUT_CODEBASES: ${{ inputs.codebases }}
         INPUT_ECOSYSTEMS: ${{ inputs.ecosystems }}
         INPUT_IGNORE: ${{ inputs.ignore }}
+        INPUT_EXT_REF: ${{ inputs.ext-ref }}
         INPUT_FILES: ${{ inputs.files }}
         INPUT_FORMAT: ${{ inputs.format }}
         INPUT_UNIFIED: ${{ inputs.unified }}

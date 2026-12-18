@@ -31,6 +31,7 @@ That's it. With no inputs, the action will:
 | `files` | No | `false` | Include file information in the generated SBOMs. |
 | `format` | No | `spdx3` | SBOM format: `spdx` (SPDX 2.3), `spdx3` (SPDX 3.0.1) or `cyclonedx` (also accepts `cdx`). |
 | `unified` | No | `true` | Generate one SBOM of the whole repository, with all of its codebases (or those selected with `codebases` or `ecosystems`). Set to `false` to generate one SBOM for each codebase instead. Needs an unpack release with `--unified`: an older one fails. |
+| `ext-ref` | No | `""` | Newline-separated list of external references to add to what the SBOM describes, each as `TYPE:url` (e.g. `vcs:https://github.com/org/repo`, `website:https://example.com`). CycloneDX keeps every type; SPDX 2.3 keeps package manager and security types and writes the rest as `OTHER`. |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations. |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`). Requires the job to grant `id-token: write`. |
 | `networking` | No | `""` | Network access level unpack may use while resolving dependencies: `essential`, `full` or `disabled`. When empty, unpack's own default (`essential`) applies. |
@@ -151,6 +152,23 @@ steps:
       format: cyclonedx
       files: 'true'
       output-path: sboms/
+```
+
+### Add external references
+
+Links from what the SBOM describes to resources outside it. With the default
+SBOM of the repository they go on the repository; with `unified: 'false'`, on
+each codebase.
+
+```yaml
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+  - uses: carabiner-dev/actions/sbom/source@<sha> # <version>
+    with:
+      format: cyclonedx
+      ext-ref: |
+        website:https://example.com
+        issue-tracker:https://github.com/org/repo/issues
 ```
 
 ### Ignore vendor directories

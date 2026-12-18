@@ -100,6 +100,16 @@ if [[ -n "${INPUT_IGNORE:-}" ]]; then
   done <<< "${INPUT_IGNORE}"
 fi
 
+# External references, one for each line. A reference is passed whole: its
+# URL can have commas and spaces are not part of it.
+if [[ -n "${INPUT_EXT_REF:-}" ]]; then
+  while IFS= read -r ref; do
+    ref="$(echo "${ref}" | xargs)"
+    [[ -z "${ref}" ]] && continue
+    EXTRACT_ARGS+=("--ext-ref" "${ref}")
+  done <<< "${INPUT_EXT_REF}"
+fi
+
 # ---------------------------------------------------------------------------
 # Which codebases to extract: the ones named, the ones of the ecosystems
 # named, or all of them when neither is given.
