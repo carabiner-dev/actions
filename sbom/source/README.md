@@ -1,11 +1,12 @@
 # sbom/source
 
-A reusable GitHub Action that generates SBOMs (Software Bill of Materials)
-for codebases discovered by [unpack](https://github.com/carabiner-dev/unpack).
+A reusable GitHub Action that generates the SBOM (Software Bill of Materials)
+of a repository from the codebases
+[unpack](https://github.com/carabiner-dev/unpack) discovers in it.
 
-The action scans the repository for codebases using `unpack ls`, then runs
-`unpack extract` for each one to produce an SBOM in SPDX 2.3, SPDX 3.0.1 or
-CycloneDX format.
+The action runs `unpack extract` on the repository to produce one SBOM of it,
+with every codebase it holds, in SPDX 2.3, SPDX 3.0.1 or CycloneDX format. It
+can write one SBOM for each codebase instead.
 
 ## Usage
 
@@ -17,8 +18,8 @@ That's it. With no inputs, the action will:
 
 1. Install `unpack` into the runner
 2. Discover all codebases in the repository
-3. Generate an SPDX SBOM for each one
-4. Write them to the current directory
+3. Generate one SPDX SBOM of the repository, with all of them
+4. Write it to a temporary directory, named in the `files` output
 
 ## Inputs
 
@@ -29,7 +30,7 @@ That's it. With no inputs, the action will:
 | `ignore` | No | `""` | Newline-separated list of path patterns to pass to `unpack ls --ignore` when discovering codebases. |
 | `files` | No | `false` | Include file information in the generated SBOMs. |
 | `format` | No | `spdx3` | SBOM format: `spdx` (SPDX 2.3), `spdx3` (SPDX 3.0.1) or `cyclonedx` (also accepts `cdx`). |
-| `unified` | No | `false` | Generate one SBOM of the whole repository, with all of its codebases (or those selected with `codebases` or `ecosystems`), instead of one for each codebase. Needs an unpack release with `--unified`: an older one fails. |
+| `unified` | No | `true` | Generate one SBOM of the whole repository, with all of its codebases (or those selected with `codebases` or `ecosystems`). Set to `false` to generate one SBOM for each codebase instead. Needs an unpack release with `--unified`: an older one fails. |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations. |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`). Requires the job to grant `id-token: write`. |
 | `networking` | No | `""` | Network access level unpack may use while resolving dependencies: `essential`, `full` or `disabled`. When empty, unpack's own default (`essential`) applies. |
@@ -53,7 +54,14 @@ early with a clear error when signing is requested without it.
 
 ## Filename Convention
 
-Generated SBOM filenames follow the pattern:
+The SBOM of the repository is named after it:
+
+```
+{github-org}-{repo-name}.spdx.json
+```
+
+With `unified: 'false'` each codebase gets a file of its own, named with its
+id:
 
 ```
 {github-org}-{repo-name}-{codebase-id}.spdx.json
@@ -63,12 +71,12 @@ Where colons and slashes in the codebase ID are replaced with dashes.
 
 **Examples** (for the `carabiner-dev/unpack` repository):
 
-| Codebase ID | Filename |
+| What | Filename |
 | --- | --- |
-| `golang:source/golang/testdata/with-replace` | `carabiner-dev-unpack-golang-source-golang-testdata-with-replace.spdx.json` |
-| `golang:.` (multiple top-level) | `carabiner-dev-unpack-golang.spdx.json` |
-| `golang:.` (only top-level codebase) | `carabiner-dev-unpack.spdx.json` |
-| All of them, with `unified: 'true'` | `carabiner-dev-unpack.spdx.json` |
+| The repository | `carabiner-dev-unpack.spdx.json` |
+| `golang:source/golang/testdata/with-replace`, on its own | `carabiner-dev-unpack-golang-source-golang-testdata-with-replace.spdx.json` |
+| `golang:.`, on its own (multiple top-level) | `carabiner-dev-unpack-golang.spdx.json` |
+| `golang:.`, on its own (only top-level codebase) | `carabiner-dev-unpack.spdx.json` |
 
 The extension follows the format: `.spdx.json`, `.spdx3.json` or `.cdx.json`,
 whether the file holds a bare SBOM, an in-toto statement (`attest: 'true'`) or
@@ -78,16 +86,17 @@ unpack names these files itself, and releases that predate the SPDX 3 case in
 whichever of the two it finds, so read the `files` output rather than
 reconstructing the names.
 
-## One SBOM of the repository
+## One SBOM of the repository, or one for each codebase
 
-By default each codebase gets an SBOM of its own. With `unified: 'true'` the
-action writes a single one of the whole repository, rooted at the repository
-and holding every codebase in it:
+By default the action writes a single SBOM of the whole repository, rooted at
+the repository and holding every codebase in it, or those selected with
+`codebases` or `ecosystems`. With `unified: 'false'` each codebase gets an
+SBOM of its own:
 
 ```yaml
 - uses: carabiner-dev/actions/sbom/source@<sha> # <version>
   with:
-    unified: 'true'
+    unified: 'false'
     sign: 'true'
 ```
 
@@ -100,7 +109,7 @@ to get the code, as the VCS locator of the revision.
 
 ## Examples
 
-### Generate SBOMs for all codebases
+### Generate the SBOM of the repository
 
 ```yaml
 steps:
@@ -108,7 +117,7 @@ steps:
   - uses: carabiner-dev/actions/sbom/source@2f56fd66c5ef961f72bca3dbacbbfbd9acc717ee # v1.3.2
 ```
 
-### Generate only for Go and npm ecosystems
+### Include only the Go and npm ecosystems
 
 ```yaml
 steps:
@@ -120,7 +129,7 @@ steps:
         npm
 ```
 
-### Generate for specific codebases
+### Include specific codebases
 
 ```yaml
 steps:

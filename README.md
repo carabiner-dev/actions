@@ -157,10 +157,11 @@ its attestations against a policy.
 
 ### sbom/source
 
-The `sbom/source` action generates SBOMs (Software Bill of Materials) for all
-codebases discovered by [unpack](https://github.com/carabiner-dev/unpack) in the
-repository source. It supports SPDX and CycloneDX formats and can filter by
-ecosystem or specific codebase IDs.
+The `sbom/source` action generates the SBOM (Software Bill of Materials) of
+the repository, from all the codebases
+[unpack](https://github.com/carabiner-dev/unpack) discovers in its source. It
+supports SPDX and CycloneDX formats, can filter by ecosystem or specific
+codebase IDs, and can write one SBOM for each codebase instead.
 
 > This action used to live at `unpack/sbom`. That path still works but is
 > deprecated and will be removed in a future release.
@@ -184,7 +185,7 @@ ecosystem or specific codebase IDs.
 | `ignore` | No | `""` | Newline-separated list of path patterns to ignore |
 | `files` | No | `false` | Include file information in generated SBOMs |
 | `format` | No | `spdx3` | SBOM format: `spdx` (2.3), `spdx3` (3.0.1) or `cyclonedx` |
-| `unified` | No | `false` | Generate one SBOM of the whole repository instead of one for each codebase |
+| `unified` | No | `true` | Generate one SBOM of the whole repository. Set to `false` for one SBOM for each codebase |
 | `attest` | No | `false` | Wrap the generated SBOMs in in-toto attestations |
 | `sign` | No | `false` | Sign the attestations into sigstore bundles (implies `attest`) |
 | `networking` | No | `""` | Network access level for unpack: `essential`, `full` or `disabled` |
