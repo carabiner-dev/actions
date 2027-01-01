@@ -19,3 +19,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  # The image of the publishing runner the runner action starts: a release
+  # of it, pinned by its digest in runner/Dockerfile.
+  - package-ecosystem: "docker"  # zizmor: ignore[dependabot-cooldown] disabled for now
+    directory: "/runner"
+    schedule:
+      interval: "daily"
+    open-pull-requests-limit: 5

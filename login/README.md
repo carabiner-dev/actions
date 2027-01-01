@@ -18,7 +18,9 @@ call Carabiner services without performing their own exchange.
    requesting `audience`.
 3. The exchange server resolves the owning Carabiner organization (tenant) for
    the repository and mints a tenant-scoped identity token of the form
-   `repository://github.com/<owner>/<repo>@<tenant>.auth.carabiner.dev`.
+   `serviceAccount:repo:<the repository's Carabiner id>@<organization>.auth.carabiner.dev`,
+   the repository's service account. The repository is
+   found by GitHub's id of it, so a rename does not change who logs in.
 4. The action masks the returned token and writes it to `CARABINER_CREDENTIALS`
    in `$GITHUB_ENV` for later steps.
 
@@ -28,14 +30,16 @@ The exchange is **refused** (no token issued) unless both conditions hold:
 
 - the repository's GitHub organization is claimed as a **namespace** by a
   Carabiner organization, and
-- the repository is tracked in the namespace.
+- the repository is connected in the namespace.
 
 If either is missing, the action fails with the exchange server's error.
 
 ## Scopes
 
 The issued token can carry **capability scopes** (for example
-`attestations:read attestations:write`, the default). Scopes are capability
+`attestations:read attestations:write`). **By default it carries none**: the
+token says who the job is and grants nothing, and a workflow names the scopes
+it needs. Scopes are capability
 switches: they are necessary to use a capability but not sufficient, the
 platform always checks the actual authorization of the repository's service
 account when the token is used.
@@ -52,8 +56,8 @@ If scopes are requested but **none** of them are granted to the repository, the
 exchange fails with `invalid_scope` — an organization admin can grant the
 scopes in Carabiner.
 
-Set `scope: ""` to request an **identity-only** token that carries no
-capability scopes. In every case the [authorization
+With no `scope` the token is **identity-only**: it carries no capability
+scopes. In every case the [authorization
 prerequisites](#authorization) above still apply.
 
 ## Resources
@@ -92,7 +96,8 @@ the job that uses it rather than passing it between jobs.
 | --- | --- | --- | --- |
 | `exchange-url` | No | `https://auth.carabiner.dev` | Base URL of the Carabiner token exchange server. The workflow OIDC token is minted for this audience. |
 | `audience` | No | `https://api.carabiner.dev` | Audience (a Carabiner service URL) to request the token for. Must be on the exchange server's allowlist. |
-| `scope` | No | `attestations:read attestations:write` | Space-separated capability scopes to request. The issued token carries the intersection of the requested and granted scopes; set empty for an identity-only token. |
+| `scope` | No | _(empty)_ | Space-separated capability scopes to request, for example `attestations:read attestations:write`. The issued token carries the intersection of the requested and granted scopes; empty requests an identity-only token. |
+| `env` | No | `CARABINER_CREDENTIALS` | Name of the environment variable the token is published in. Set it to log in twice in a job, for two services, without one token replacing the other. |
 | `resource` | No | _(empty)_ | Space-separated canonical resource URIs restricting which platform objects the token may act on. All resources must belong to the repository's Carabiner organization, an empty resource requests the repository organization. |
 
 ## Outputs
@@ -121,7 +126,8 @@ jobs:
 
 ## Consuming the token
 
-The token is exported as `CARABINER_CREDENTIALS`, the environment variable the
+The token is exported as `CARABINER_CREDENTIALS` (or the variable named in
+`env`), the environment variable the
 Carabiner client credential chain reads first. Tools built on the Carabiner /
 deadrop client pick it up automatically; other tools can read it directly from
 the environment.
@@ -131,10 +137,10 @@ the environment.
 - **"No OIDC token available"**: the calling job is missing
   `permissions: id-token: write`.
 - **"Token exchange was refused"**: the repository's organization is not
-  claimed as a Carabiner namespace, or the repository has no monitored pipeline.
+  claimed as a Carabiner namespace, or the repository is not connected.
 - **`invalid_scope`** — none of the requested scopes are granted to the
-  repository; an organization admin can grant them in Carabiner, or set
-  `scope: ""` for an identity-only token.
+  repository; an organization admin can grant them in Carabiner, or leave
+  `scope` out for an identity-only token.
 - **`invalid_target`**: a URI in the `resource` input is outside the
   repository's Carabiner organization (or names an unregistered repository);
   fix or drop the entry. Older exchange servers report this as

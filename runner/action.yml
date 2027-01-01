@@ -1,0 +1,156 @@
+# SPDX-FileCopyrightText: Copyright 2026 Carabiner Systems, Inc
+# SPDX-License-Identifier: Apache-2.0
+---
+name: 'Carabiner Publishing Runner'
+author: "carabiner-dev"
+description: 'Runs a Carabiner publishing runner in the job: it joins as the repository, promotes what waits for it and leaves'
+branding:
+  icon: 'upload-cloud'
+  color: 'green'
+inputs:
+  policy:
+    description: 'A policy to verify the subject against before the runner starts. Empty, the default, verifies nothing here: the promotion still evaluates its own policies.'
+    required: false
+    default: ""
+  subject:
+    description: 'What the policy is verified against: a file or a hash (algo:value). Used with policy.'
+    required: false
+    default: ""
+  collector:
+    description: 'Collector the verification reads attestations from. Used with policy.'
+    required: false
+    default: ""
+  signer:
+    description: 'Comma separated list of signer identity slugs for the verification. Used with policy.'
+    required: false
+    default: ""
+  context:
+    description: 'Contextual values for the policy, as ampel''s -x flag takes them. Used with policy.'
+    required: false
+    default: ""
+  controller:
+    description: 'Address (host:port) of the Carabiner publishing controller the runner joins.'
+    required: false
+    default: "backchannel.carabiner.dev:443"
+  audience:
+    description: 'Audience the repository''s token for the controller is requested for: the controller''s URL.'
+    required: false
+    default: "https://backchannel.carabiner.dev"
+  exchange-url:
+    description: 'Base URL of the Carabiner token exchange server: where the job logs in, and where the runner trades each job''s token.'
+    required: false
+    default: "https://auth.carabiner.dev"
+  github-token:
+    description: 'The token the runner reaches GitHub with (the registry, releases): the job''s own, with the permissions the job grants it. It is handed to the runner and to nothing else.'
+    required: false
+    default: ${{ github.token }}
+  credential-ref:
+    description: 'The name the token is handed to the runner under: what the publishing locations it serves name as their credential (credentialSource: runner, credentialRef).'
+    required: false
+    default: "github"
+  exit-when-idle:
+    description: 'How long the runner waits with nothing to do before it leaves (a duration: 90s, 2m). It waits this long for its first job too.'
+    required: false
+    default: "2m"
+  image:
+    description: 'The runner''s image, to run another than the one this release of the action is pinned to (runner/Dockerfile: a release, by its digest). Pin it to a digest.'
+    required: false
+    default: ""
+runs:
+  using: composite
+  steps:
+    - name: 🔎 Verify
+      if: ${{ inputs.policy != '' }}
+      uses: $/ampel/verify
+      with:
+        policy: ${{ inputs.policy }}
+        subject: ${{ inputs.subject }}
+        collector: ${{ inputs.collector }}
+        signer: ${{ inputs.signer }}
+        context: ${{ inputs.context }}
+
+    # The repository's token for the controller: who the runner is. It
+    # carries no scope and grants nothing on the platform.
+    - name: 🔑 Log in as the repository
+      uses: $/login
+      with:
+        exchange-url: ${{ inputs.exchange-url }}
+        audience: ${{ inputs.audience }}
+        scope: ""
+        env: BCR_REPOSITORY_TOKEN
+
+    - name: 🚚 Run the publishing runner
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        if [ -z "${BCR_REPOSITORY_TOKEN:-}" ]; then
+          echo "::error::The login left no token for the runner"
+          exit 1
+        fi
+        # These go on a command line: each is held to its shape.
+        if ! [[ "${INPUTS_CONTROLLER}" =~ ^[A-Za-z0-9.-]+:[0-9]+$ ]]; then
+          echo "::error::controller must be host:port (got '${INPUTS_CONTROLLER}')"
+          exit 1
+        fi
+        if ! [[ "${INPUTS_EXCHANGE_URL}" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?$ ]]; then
+          echo "::error::exchange-url must be an https URL (got '${INPUTS_EXCHANGE_URL}')"
+          exit 1
+        fi
+        if ! [[ "${INPUTS_IDLE}" =~ ^([0-9]+(s|m|h))+$ ]]; then
+          echo "::error::exit-when-idle must be a duration like 90s or 2m (got '${INPUTS_IDLE}')"
+          exit 1
+        fi
+        # The image this release of the action is pinned to, a release of
+        # the runner by its digest, unless the workflow names another.
+        image="${INPUTS_IMAGE}"
+        if [ -z "${image}" ]; then
+          image="$(awk '$1 == "FROM" { print $2; exit }' "${ACTION_PATH}/Dockerfile")"
+          if ! [[ "${image}" =~ @sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::The action's pinned runner image is not a digest (got '${image}')"
+            exit 1
+          fi
+        fi
+        if ! [[ "${image}" =~ ^[A-Za-z0-9][A-Za-z0-9._/:@-]*$ ]]; then
+          echo "::error::image is not an image reference (got '${image}')"
+          exit 1
+        fi
+        if ! [[ "${INPUTS_CREDENTIAL_REF}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+          echo "::error::credential-ref must be a name (got '${INPUTS_CREDENTIAL_REF}')"
+          exit 1
+        fi
+
+        # The runner reads a credential handed to it from
+        # BCR_CREDENTIAL_<REF>: the ref in capitals, anything else as "_".
+        ref="$(printf '%s' "${INPUTS_CREDENTIAL_REF}" | tr '[:lower:]' '[:upper:]' | tr -c 'A-Z0-9' '_')"
+        credential_env="BCR_CREDENTIAL_${ref}"
+
+        # Tokens reach the container by name, from this step's environment,
+        # so that neither is on a command line.
+        envs=(-e BCR_REPOSITORY_TOKEN)
+        if [ -n "${INPUTS_GITHUB_TOKEN}" ]; then
+          export "${credential_env}=${INPUTS_GITHUB_TOKEN}"
+          envs+=(-e "${credential_env}")
+        fi
+
+        echo "::group::Publishing runner"
+        status=0
+        echo "Runner image: ${image}"
+        docker run --rm "${envs[@]}" "${image}" \
+          --api-server "${INPUTS_CONTROLLER}" \
+          --deadrop-url "${INPUTS_EXCHANGE_URL}" \
+          --exit-when-idle "${INPUTS_IDLE}" || status=$?
+        echo "::endgroup::"
+        if [ "${status}" -ne 0 ]; then
+          echo "::error::The publishing runner ended with an error (exit ${status}): it was not admitted, or it could not reach the controller. See its log above."
+          exit "${status}"
+        fi
+        echo "::notice::The publishing runner joined, ran what waited for it and left"
+      env:
+        INPUTS_CONTROLLER: ${{ inputs.controller }}
+        INPUTS_EXCHANGE_URL: ${{ inputs.exchange-url }}
+        INPUTS_GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUTS_CREDENTIAL_REF: ${{ inputs.credential-ref }}
+        INPUTS_IDLE: ${{ inputs.exit-when-idle }}
+        INPUTS_IMAGE: ${{ inputs.image }}
+        ACTION_PATH: ${{ github.action_path }}

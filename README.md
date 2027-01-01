@@ -34,9 +34,10 @@ short-lived Carabiner token via the Carabiner token exchange server
 can use it.
 
 The exchange only succeeds when the repository's GitHub organization is claimed
-as a namespace by a Carabiner organization **and** the repository has a
-monitored pipeline; otherwise no token is issued. The issued token's lifetime is
-paired to the workflow's OIDC token.
+as a namespace by a Carabiner organization **and** the repository is
+connected; otherwise no token is issued. The issued token's lifetime is
+paired to the workflow's OIDC token. By default the token is identity-only:
+a workflow names the scopes it needs.
 
 #### Usage
 
@@ -61,7 +62,8 @@ jobs:
 | --- | --- | --- | --- |
 | `exchange-url` | No | `https://auth.carabiner.dev` | Base URL of the Carabiner token exchange server. The workflow OIDC token is minted for this audience. |
 | `audience` | No | `https://api.carabiner.dev` | Audience (a Carabiner service URL) to request the token for. |
-| `scope` | No | `attestations:read attestations:write` | Space-separated capability scopes to request. The issued token carries the intersection of the requested and granted scopes; set empty for an identity-only token. |
+| `scope` | No | _(empty)_ | Space-separated capability scopes to request, for example `attestations:read attestations:write`. The issued token carries the intersection of the requested and granted scopes; empty requests an identity-only token. |
+| `env` | No | `CARABINER_CREDENTIALS` | Name of the environment variable the token is published in. |
 
 #### Outputs
 
@@ -72,6 +74,30 @@ jobs:
 
 See the [login README](login/README.md) for the full flow, security notes, and
 troubleshooting.
+
+### runner
+
+The `runner` action runs a Carabiner publishing runner as a step of a job. It
+logs in as the repository, starts the runner with the job's own GitHub token
+as its credential, and the runner joins the publishing controller, promotes
+what waits for it and leaves. No registry password or enrollment token is
+stored anywhere.
+
+```yaml
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write   # log in as the repository
+      packages: write   # what the promotion pushes with the job's token
+      contents: read
+    steps:
+      # ... build and push the image ...
+      - uses: carabiner-dev/actions/runner@<commit>
+```
+
+See the [runner README](runner/README.md) for what must be set up in
+Carabiner, the inputs and the notes.
 
 ### ampel/verify
 
