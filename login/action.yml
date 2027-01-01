@@ -17,13 +17,17 @@ inputs:
     required: false
     default: "https://api.carabiner.dev"
   scope:
-    description: 'Space-separated capability scopes to request. The issued token carries the intersection of the requested and granted scopes; set empty for an identity-only token.'
+    description: 'Space-separated capability scopes to request (for example "attestations:read attestations:write"). The issued token carries the intersection of the requested and granted scopes. Empty, the default, requests an identity-only token.'
     required: false
-    default: "attestations:read attestations:write"
+    default: ""
   resource:
     description: 'Space-separated canonical resource URIs (organization://<handle>, repository://<system>/<owner>/<repo>, stash://<handle>[/<namespace>]) restricting which platform objects the token may act on. All must belong to the repository''s Carabiner organization; empty requests the server default (the whole organization).'
     required: false
     default: ""
+  env:
+    description: 'Name of the environment variable the token is published in for later steps.'
+    required: false
+    default: "CARABINER_CREDENTIALS"
 outputs:
   expires-in:
     description: 'Lifetime of the issued carabiner token, in seconds'
@@ -39,6 +43,11 @@ runs:
       shell: bash
       run: | # zizmor: ignore[github-env] the value written is validated as a single-line JWT and masked
         set -euo pipefail
+
+        if ! [[ "${INPUTS_ENV}" =~ ^[A-Z_][A-Z0-9_]*$ ]]; then
+          echo "::error::env must be an environment variable name in capitals (got '${INPUTS_ENV}')"
+          exit 1
+        fi
 
         if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
           echo "::error::No OIDC token available. Grant 'id-token: write' to the job that uses carabiner-dev/actions/login."
@@ -140,7 +149,7 @@ runs:
         # validated as a single line; strip it too so every write is alike.
         strip_nl() { printf '%s' "$1" | tr -d '\n\r'; }
         echo "::add-mask::${token}"
-        printf 'CARABINER_CREDENTIALS=%s\n' "$(strip_nl "${token}")" >> "${GITHUB_ENV}"
+        printf '%s=%s\n' "${INPUTS_ENV}" "$(strip_nl "${token}")" >> "${GITHUB_ENV}"
         printf 'expires-in=%s\n' "$(strip_nl "${expires_in}")" >> "${GITHUB_OUTPUT}"
         printf 'scope=%s\n' "$(strip_nl "${granted_scope}")" >> "${GITHUB_OUTPUT}"
         echo "::notice::Logged in to carabiner; token valid for ${expires_in:-unknown}s"
@@ -149,3 +158,4 @@ runs:
         INPUTS_AUDIENCE: ${{ inputs.audience }}
         INPUTS_SCOPE: ${{ inputs.scope }}
         INPUTS_RESOURCE: ${{ inputs.resource }}
+        INPUTS_ENV: ${{ inputs.env }}
